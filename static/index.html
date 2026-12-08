@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Career Tracker | Datos, BI & Automatización</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>Career Tracker</h1>
+        <p class="subtitle">Control de Postulaciones · Matching Local · Análisis de Entrevistas</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-secondary" id="btnRefresh">Actualizar</button>
+      <a class="btn btn-primary" href="/api/export/excel" download>Exportar Excel (.xlsx)</a>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="crm">Panel &amp; CRM</button>
+    <button class="tab" data-tab="radar">Radar Automático <span id="radarBadge" class="badge-count hidden">0</span></button>
+    <button class="tab" data-tab="analyzer">Nueva Oferta / Matching</button>
+    <button class="tab" data-tab="interviews">Entrevistas &amp; Puntos Débiles</button>
+    <button class="tab" data-tab="profile">Perfil &amp; Proyectos Ancla</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: CRM -->
+    <section id="tab-crm" class="tab-panel active">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Postulaciones Registradas</h2>
+          <div class="filters">
+            <input type="text" id="filterSearch" placeholder="Buscar empresa o puesto..." />
+            <select id="filterStatus">
+              <option value="">Todos los estados</option>
+              <option value="Guardada">Guardada</option>
+              <option value="Aplicada">Aplicada</option>
+              <option value="En revisión">En revisión</option>
+              <option value="Entrevista RRHH">Entrevista RRHH</option>
+              <option value="Prueba técnica">Prueba técnica</option>
+              <option value="Entrevista técnica">Entrevista técnica</option>
+              <option value="Oferta">Oferta</option>
+              <option value="Rechazada">Rechazada</option>
+              <option value="Descartada">Descartada</option>
+            </select>
+            <select id="filterPortal">
+              <option value="">Todos los portales</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Puesto &amp; Empresa</th>
+                <th>Portal / Mod.</th>
+                <th>Match</th>
+                <th>Proyecto Ancla</th>
+                <th>Estado</th>
+                <th>Pasó Revisión</th>
+                <th>Fechas</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="applicationsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Conversión por Portal</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Portal</th>
+                <th>Total</th>
+                <th>Enviadas</th>
+                <th>Pasó Revisión</th>
+                <th>Llegó a Entrevista</th>
+                <th>Match Promedio</th>
+              </tr>
+            </thead>
+            <tbody id="portalMetricsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1B: RADAR AUTOMÁTICO -->
+    <section id="tab-radar" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Radar Automático de Vacantes (APIs Abiertas · Cero Tokens)</h2>
+            <p class="muted" style="margin:4px 0 0;">Consulta fuentes abiertas, filtra por tu perfil y ordena por afinidad. Para LinkedIn, Computrabajo o Bumeran usa la pestaña "Nueva Oferta / Matching".</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-secondary" id="btnClearDiscarded">Limpiar Descartadas</button>
+            <button class="btn btn-primary" id="btnScanRadar">Escanear Vacantes Ahora</button>
+          </div>
+        </div>
+
+        <div class="radar-controls">
+          <div class="radar-checks">
+            <span class="muted"><strong>Fuentes:</strong></span>
+            <label class="check-inline"><input type="checkbox" class="radar-source" value="GetOnBrd" checked /> GetOnBrd (LATAM)</label>
+            <label class="check-inline"><input type="checkbox" class="radar-source" value="Remotive" checked /> Remotive</label>
+            <label class="check-inline"><input type="checkbox" class="radar-source" value="Jobicy" checked /> Jobicy</label>
+            <label class="check-inline"><input type="checkbox" class="radar-source" value="RemoteOK" checked /> RemoteOK</label>
+          </div>
+          <div class="radar-checks">
+            <label class="check-inline"><input type="checkbox" id="radarExcludeSenior" checked /> Excluir cargos Senior / Lead / Manager</label>
+            <label class="check-inline"><input type="checkbox" id="radarLatamOnly" checked /> Priorizar Remoto Mundial / LATAM</label>
+          </div>
+        </div>
+
+        <div id="radarScanStats" class="hint" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Vacantes Descubiertas</h2>
+          <div class="filters">
+            <input type="text" id="radarSearch" placeholder="Buscar puesto, empresa o tecnología..." />
+            <select id="radarFilterStatus">
+              <option value="Nueva">Nuevas por revisar</option>
+              <option value="">Todas</option>
+              <option value="Importada">Ya importadas al CRM</option>
+              <option value="Descartada">Descartadas</option>
+            </select>
+            <select id="radarFilterPortal">
+              <option value="">Todas las fuentes</option>
+              <option value="GetOnBrd">GetOnBrd</option>
+              <option value="Remotive">Remotive</option>
+              <option value="Jobicy">Jobicy</option>
+              <option value="RemoteOK">RemoteOK</option>
+            </select>
+            <select id="radarMinScore">
+              <option value="0">Cualquier match</option>
+              <option value="35" selected>Match &ge; 35%</option>
+              <option value="50">Match &ge; 50%</option>
+              <option value="65">Match &ge; 65%</option>
+            </select>
+          </div>
+        </div>
+        <div id="radarList" class="stack-gap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ANALYZER -->
+    <section id="tab-analyzer" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Registrar y Analizar Oferta (Modo Híbrido)</h2>
+          </div>
+          <form id="offerForm" class="form-stack">
+            <div class="row-inline">
+              <input type="url" id="offerUrl" placeholder="URL de la vacante (opcional)" />
+              <button type="button" class="btn btn-secondary" id="btnFetchUrl">Leer URL</button>
+            </div>
+            <p class="hint" id="urlFetchStatus"></p>
+
+            <div class="grid-2-tight">
+              <label>Puesto *
+                <input type="text" id="offerTitle" required placeholder="Ej. Junior Data Analyst" />
+              </label>
+              <label>Empresa *
+                <input type="text" id="offerCompany" required placeholder="Ej. Banco / Fintech / Tech" />
+              </label>
+            </div>
+
+            <div class="grid-3-tight">
+              <label>Portal
+                <select id="offerPortal">
+                  <option value="LinkedIn">LinkedIn</option>
+                  <option value="GetOnBrd">GetOnBrd</option>
+                  <option value="Computrabajo">Computrabajo</option>
+                  <option value="Bumeran">Bumeran</option>
+                  <option value="Indeed">Indeed</option>
+                  <option value="Torre">Torre</option>
+                  <option value="Web Directa">Web Directa</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </label>
+              <label>Modalidad
+                <select id="offerModality">
+                  <option value="">Detectar automático</option>
+                  <option value="Remoto">Remoto</option>
+                  <option value="Híbrido">Híbrido</option>
+                  <option value="Presencial">Presencial</option>
+                </select>
+              </label>
+              <label>Estado inicial
+                <select id="offerStatus">
+                  <option value="Guardada">Guardada (por revisar)</option>
+                  <option value="Aplicada">Aplicada hoy</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid-3-tight">
+              <label>Ubicación
+                <input type="text" id="offerLocation" placeholder="Remoto LATAM / Caracas" />
+              </label>
+              <label>Salario (si indica)
+                <input type="text" id="offerSalary" placeholder="Ej. $900 - $1200" />
+              </label>
+              <label>Versión de CV
+                <select id="offerCvVersion">
+                  <option value="">Auto según rol</option>
+                </select>
+              </label>
+            </div>
+
+            <label>Descripción completa de la vacante *
+              <textarea id="offerDescription" rows="8" required placeholder="Pega aquí requisitos, responsabilidades y stack de la oferta..."></textarea>
+            </label>
+
+            <label>Notas iniciales
+              <input type="text" id="offerNotes" placeholder="Contacto, referido o detalle clave" />
+            </label>
+
+            <button type="submit" class="btn btn-primary">Analizar Localmente y Guardar</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Resultado del Matching Local</h2>
+          </div>
+          <div id="analysisResultBox" class="empty-state">
+            Registra una oferta para ver al instante el puntaje de afinidad, skills coincidentes, posibles gaps, el rol sugerido y el proyecto ancla recomendado sin gastar tokens.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: INTERVIEWS -->
+    <section id="tab-interviews" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Registrar Entrevista en Línea</h2>
+          </div>
+          <form id="interviewForm" class="form-stack">
+            <label>Postulación asociada *
+              <select id="intAppId" required></select>
+            </label>
+            <div class="grid-3-tight">
+              <label>Fecha
+                <input type="date" id="intDate" />
+              </label>
+              <label>Ronda
+                <select id="intRound">
+                  <option value="RRHH / Screening">RRHH / Screening</option>
+                  <option value="Entrevista Técnica">Entrevista Técnica</option>
+                  <option value="Revisión Prueba Técnica">Revisión Prueba Técnica</option>
+                  <option value="Entrevista con Líder / Gerencia">Entrevista con Líder / Gerencia</option>
+                  <option value="Simulacro de Práctica">Simulacro de Práctica</option>
+                </select>
+              </label>
+              <label>Idioma
+                <select id="intLang">
+                  <option value="Español">Español</option>
+                  <option value="Inglés">Inglés</option>
+                  <option value="Mixto (ES/EN)">Mixto (ES/EN)</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-2-tight">
+              <label>Plataforma
+                <input type="text" id="intPlatform" value="Google Meet" />
+              </label>
+              <label>Entrevistador(a)
+                <input type="text" id="intInterviewer" placeholder="Nombre o cargo" />
+              </label>
+            </div>
+            <label>Transcripción o notas detalladas de la entrevista
+              <textarea id="intTranscript" rows="6" placeholder="Pega aquí la transcripción de Meet/Zoom o tus apuntes de qué te preguntaron y qué respondiste..."></textarea>
+            </label>
+            <label>Sensación general / observaciones rápidas
+              <input type="text" id="intNotes" placeholder="Ej. Me trabé explicando DAX CALCULATE" />
+            </label>
+            <button type="submit" class="btn btn-primary">Guardar Entrevista</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Puntos Débiles Recurrentes</h2>
+          </div>
+          <div id="weaknessSummaryBox"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Historial de Entrevistas y Evaluaciones</h2>
+        </div>
+        <div id="interviewsList" class="stack-gap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROFILE & PROJECTS -->
+    <section id="tab-profile" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Mi Perfil Base</h2>
+          </div>
+          <form id="profileForm" class="form-stack">
+            <label>Nombre / Etiqueta
+              <input type="text" id="profName" required />
+            </label>
+            <label>Titular Profesional
+              <input type="text" id="profHeadline" required />
+            </label>
+            <label>Resumen Profesional
+              <textarea id="profSummary" rows="4" required></textarea>
+            </label>
+            <div class="grid-2-tight">
+              <label>Ubicación
+                <input type="text" id="profLocation" required />
+              </label>
+              <label>Nivel de Inglés
+                <input type="text" id="profEnglish" required />
+              </label>
+            </div>
+            <label>Modalidad Preferida
+              <input type="text" id="profModality" required />
+            </label>
+            <div class="grid-3-tight">
+              <label>LinkedIn URL
+                <input type="url" id="profLinkedin" />
+              </label>
+              <label>GitHub URL
+                <input type="url" id="profGithub" />
+              </label>
+              <label>Portafolio URL
+                <input type="url" id="profPortfolio" />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar Perfil</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Roles Objetivo (Prioridad)</h2>
+          </div>
+          <div id="rolesList" class="stack-gap"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Proyectos Ancla (Incluye Control Ganadero)</h2>
+          <button class="btn btn-secondary" id="btnNewProject">+ Agregar Proyecto</button>
+        </div>
+        <div id="projectsGrid" class="projects-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: Prompt / Edit / Feedback -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Detalle</h3>
+        <button class="btn-close" id="modalClose">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
